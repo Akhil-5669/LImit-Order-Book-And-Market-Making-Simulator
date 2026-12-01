@@ -8,8 +8,18 @@ HORIZONS = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500]
 COLORS = ("tab:orange", "tab:blue", "tab:green")
 
 
-def plot_heatmap(rec, path: str, title: str = "") -> None:
-    """Liquidity heatmap: asks red (+), bids blue (-), white gap = the spread."""
+def _finish(fig, path):
+    """Save and close when a path is given; otherwise hand the figure back."""
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=130)
+        plt.close(fig)
+        return None
+    return fig
+
+
+def plot_heatmap(rec, path=None, title: str = ""):
+    """Liquidity heatmap: asks red (+), bids blue (-), pale gap = the spread."""
     n_win = int(rec.snap_idx[-1]) + 1
     prices = [p for bids, asks in rec.snaps for p, _ in bids + asks]
     pmin, pmax = min(prices), max(prices)
@@ -42,12 +52,10 @@ def plot_heatmap(rec, path: str, title: str = "") -> None:
     ax.set_title(title or "Limit order book liquidity")
     ax.legend(loc="upper left", ncol=4)
     fig.colorbar(im, ax=ax, label="resting quantity (bids negative, asks positive)")
-    fig.tight_layout()
-    fig.savefig(path, dpi=130)
-    plt.close(fig)
+    return _finish(fig, path)
 
 
-def plot_strategy_compare(recs: dict, path: str, window: int = 20_000) -> None:
+def plot_strategy_compare(recs: dict, path=None, window: int = 20_000):
     names = list(recs)
     first = recs[names[0]]
     w = min(window, len(first.mid))
@@ -71,17 +79,27 @@ def plot_strategy_compare(recs: dict, path: str, window: int = 20_000) -> None:
     ax[2].set_title("Cumulative PnL (cash + inventory at mid)")
     ax[2].set_xlabel("event index")
     ax[1].legend(loc="upper left")
-    fig.tight_layout()
-    fig.savefig(path, dpi=130)
-    plt.close(fig)
+    return _finish(fig, path)
 
 
-def markout_curve(rec, horizons=HORIZONS):
-    """Quantity-weighted average of dir * (mid[fill + h] - fill price), in ticks per share."""
+def fill_masks(rec) -> dict:
+    """Classify each market-maker fill by what it did to the position.
+    'reducing' = moved inventory toward zero, 'adding' = moved it away.
+    Fills made from a flat position are in neither group."""
+    inv_before = np.concatenate(([0.0], rec.inventory[:-1]))[rec.fill_idx]
+    signed = rec.fill_dir * inv_before
+    return {"all": np.ones(len(signed), dtype=bool),
+            "reducing": signed < 0,
+            "adding": signed > 0}
+
+
+def markout_curve(rec, horizons=HORIZONS, mask=None):
+    """Quantity-weighted mean of dir * (mid[fill + h] - fill price), ticks per share."""
     n = len(rec.mid)
+    sel = np.ones(len(rec.fill_idx), dtype=bool) if mask is None else mask
     means, ses = [], []
     for h in horizons:
-        ok = rec.fill_idx + h < n
+        ok = sel & (rec.fill_idx + h < n)
         if not ok.any():
             means.append(np.nan)
             ses.append(np.nan)
@@ -95,7 +113,7 @@ def markout_curve(rec, horizons=HORIZONS):
     return np.array(means), np.array(ses)
 
 
-def plot_markout(recs: dict, path: str, horizons=HORIZONS) -> None:
+def plot_markout(recs: dict, path=None, horizons=HORIZONS):
     fig, ax = plt.subplots(figsize=(8.5, 5))
     pos = np.arange(len(horizons))
     for name, color in zip(recs, COLORS):
@@ -108,6 +126,4 @@ def plot_markout(recs: dict, path: str, horizons=HORIZONS) -> None:
     ax.set_ylabel("average PnL per share vs mid (ticks)")
     ax.set_title("Markout: what the price does after the market maker is filled")
     ax.legend()
-    fig.tight_layout()
-    fig.savefig(path, dpi=130)
-    plt.close(fig)
+    return _finish(fig, path)
