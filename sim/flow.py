@@ -14,7 +14,7 @@ class FlowParams:
     cancel_rate: float = 0.1       # per resting order, per unit time
     sigma: float = 0.5             # latent price volatility, ticks per sqrt(time)
     start_price: float = 1000.0    # ticks
-    offset_mean: float = 3.0       # mean distance (ticks) behind the touch
+    offset_mean: float = 8.0       # mean distance (ticks) behind the touch
     limit_qty_max: int = 10
     market_qty_max: int = 5
     owner: str = "noise"
