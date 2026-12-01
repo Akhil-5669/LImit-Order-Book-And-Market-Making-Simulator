@@ -26,6 +26,9 @@ class MarketMaker:
         self._live: list[int] = []
         self._spread_sum = 0.0
         self._n_quotes = 0
+        self.last_bid: int | None = None
+        self.last_ask: int | None = None
+        
 
     @property
     def avg_quoted_spread(self) -> float:
@@ -79,6 +82,7 @@ class MarketMaker:
 
         self._spread_sum += ask - bid
         self._n_quotes += 1
+        self.last_bid, self.last_ask = bid, ask
 
         buy_room = self.max_inventory - self.inventory
         sell_room = self.inventory + self.max_inventory
