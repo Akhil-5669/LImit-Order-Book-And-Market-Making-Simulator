@@ -18,6 +18,8 @@ class FlowParams:
     limit_qty_max: int = 10
     market_qty_max: int = 5
     owner: str = "noise"
+    informed_frac: float = 0.0       # share of market orders placed by informed traders
+    informed_threshold: float = 0.5  # min |latent price - mid| (ticks) to act on
 
 
 @dataclass(slots=True)
@@ -29,11 +31,14 @@ class Event:
 
 class OrderFlow:
     """
-    Zero-intelligence background flow around a latent random-walk price.
+    Background flow around a latent random-walk price.
 
     Time model: competing exponential clocks. The next event arrives after
     Exp(total_rate), and its type is drawn in proportion to each clock's rate.
     The cancel clock scales with the number of resting orders.
+
+    Informed market orders trade in the direction of (latent price - book mid)
+    whenever that gap is at least informed_threshold; otherwise they are random.
     """
 
     def __init__(self, book: OrderBook, params: FlowParams = FlowParams(),
@@ -43,7 +48,7 @@ class OrderFlow:
         self.rng = np.random.default_rng(seed)
         self.t = 0.0
         self.true_price = params.start_price
-        self._next_id = 1          # market-maker orders will use a separate id range
+        self._next_id = 1          # market-maker orders use a separate id range
         self._live: list[int] = []  # ids that may still be resting (lazily cleaned)
 
     # ---------- helpers ----------
@@ -70,10 +75,17 @@ class OrderFlow:
         return trades
 
     def _market(self) -> list[Trade]:
+        p = self.p
         side = self._random_side()
-        qty = int(self.rng.integers(1, self.p.market_qty_max + 1))
+        if p.informed_frac > 0 and self.rng.random() < p.informed_frac:
+            mid = self.book.mid()
+            if mid is not None:
+                gap = self.true_price - mid
+                if abs(gap) >= p.informed_threshold:
+                    side = Side.BUY if gap > 0 else Side.SELL
+        qty = int(self.rng.integers(1, p.market_qty_max + 1))
         return self.book.submit_market(Order(self._new_id(), side, None, qty,
-                                             owner=self.p.owner))
+                                             owner=p.owner))
 
     def _cancel(self) -> None:
         # uniform pick among live orders; stale ids (already filled) are discarded
