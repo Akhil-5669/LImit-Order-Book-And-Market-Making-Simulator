@@ -18,6 +18,7 @@ class MMResult:
     equity: np.ndarray         # cash + inventory marked at the book mid
     n_fills: int
     filled_qty: int
+    avg_quoted_spread: float
 
 
 def simulate_with_mm(strategy, n_events: int, params: FlowParams = FlowParams(),
@@ -56,4 +57,5 @@ def simulate_with_mm(strategy, n_events: int, params: FlowParams = FlowParams(),
         cash[i] = mm.cash
         equity[i] = mm.cash + mm.inventory * last_mid
 
-    return MMResult(t, mid, tp, inv, cash, equity, mm.n_fills, mm.filled_qty)
+    return MMResult(t, mid, tp, inv, cash, equity, mm.n_fills, mm.filled_qty,
+                    mm.avg_quoted_spread)

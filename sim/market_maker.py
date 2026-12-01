@@ -24,6 +24,12 @@ class MarketMaker:
         self.filled_qty = 0
         self._next_id = id_base
         self._live: list[int] = []
+        self._spread_sum = 0.0
+        self._n_quotes = 0
+
+    @property
+    def avg_quoted_spread(self) -> float:
+        return self._spread_sum / self._n_quotes if self._n_quotes else float("nan")
 
     def on_trades(self, trades: list[Trade]) -> None:
         for tr in trades:
@@ -70,6 +76,9 @@ class MarketMaker:
         bid = max(bid, 1)
         if ask <= bid:
             ask = bid + 1
+
+        self._spread_sum += ask - bid
+        self._n_quotes += 1
 
         buy_room = self.max_inventory - self.inventory
         sell_room = self.inventory + self.max_inventory
