@@ -134,6 +134,13 @@ class OrderBook:
         qty = order.qty if new_qty is None else new_qty
         self.cancel(order_id)
         return self.submit_limit(Order(order_id, side, price, qty, owner=owner))
+     
+    def has_order(self, order_id: int) -> bool:
+        return order_id in self._orders
+
+    @property
+    def n_orders(self) -> int:
+        return len(self._orders)   
 
     # ---------- market data ----------
     def best_bid(self) -> Optional[int]:
